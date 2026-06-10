@@ -742,8 +742,7 @@ pub fn parse_sql_to_schema(schema: &mut Schema, sql: &str) -> Result<(), Box<Sch
                     if_exists: false,
                     idx_name,
                 } => {
-                    let idx_name = unquote(idx_name.name.0.as_str())
-                        .unwrap_or_else(|_| idx_name.name.0.clone());
+                    let idx_name = unquote(idx_name.name.0.as_str());
                     return Err(Box::new(SchemaError::DropIndexWithoutIfExists {
                         name: idx_name,
                     }));
@@ -752,8 +751,7 @@ pub fn parse_sql_to_schema(schema: &mut Schema, sql: &str) -> Result<(), Box<Sch
                     if_exists: true,
                     idx_name,
                 } => {
-                    let idx_name = unquote(idx_name.name.0.as_str())
-                        .unwrap_or_else(|_| idx_name.name.0.clone());
+                    let idx_name = unquote(idx_name.name.0.as_str());
                     dropped_indexes.push(idx_name);
                 }
                 _ => return Err(Box::new(SchemaError::UnsupportedCmd(cmd.clone()))),
