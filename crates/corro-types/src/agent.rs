@@ -695,7 +695,7 @@ impl SplitPool {
         debug!("built RO pool");
 
         Ok(Self::new(
-            path.into(),
+            path,
             write_sema,
             cache_size_kib,
             ro_pool,
