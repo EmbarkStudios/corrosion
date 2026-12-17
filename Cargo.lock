@@ -4920,7 +4920,6 @@ dependencies = [
 name = "sqlite-pool"
 version = "0.2.0-alpha.0"
 dependencies = [
- "arc-swap",
  "corro-types",
  "deadpool",
  "eyre",

@@ -1,6 +1,5 @@
 mod config;
 
-use arc_swap::ArcSwap;
 use std::{
     fmt,
     ops::{Deref, DerefMut},
@@ -9,10 +8,8 @@ use std::{
         Arc,
     },
 };
-use tracing::warn;
 
 use deadpool::managed::{self, Object};
-use metrics::counter;
 use rusqlite::{CachedStatement, InterruptHandle, Params, Transaction};
 use tokio::time::{sleep, Duration};
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -112,23 +109,14 @@ where
 #[derive(Clone)]
 pub struct InterruptHandler {
     interrupt_hdl: Arc<InterruptHandle>,
-    current_sql: Arc<ArcSwap<Option<String>>>,
     timeout: Option<Duration>,
-    source: &'static str,
 }
 
 impl InterruptHandler {
-    pub fn new(
-        interrupt_hdl: Arc<InterruptHandle>,
-        current_sql: Arc<ArcSwap<Option<String>>>,
-        timeout: Option<Duration>,
-        source: &'static str,
-    ) -> Self {
+    pub fn new(interrupt_hdl: Arc<InterruptHandle>, timeout: Option<Duration>) -> Self {
         Self {
             interrupt_hdl,
-            current_sql,
             timeout,
-            source,
         }
     }
 
@@ -138,15 +126,12 @@ impl InterruptHandler {
         if let Some(timeout) = self.timeout {
             let cloned_token = cancel_token.clone();
             let interrupt_hdl = self.interrupt_hdl.clone();
-            let current_sql = self.current_sql.clone();
-            let source = self.source;
+
             tokio::spawn(async move {
                 tokio::select! {
                     _ = cloned_token.cancelled() => {}
                     _ = sleep(timeout) => {
-                        warn!("sql call took more than {timeout:?}, interrupting.. {:?}", current_sql);
                         interrupt_hdl.interrupt();
-                        counter!("corro.sqlite.interrupt", "source" => source, "reason" => "timeout").increment(1);
                     }
                 }
             });
@@ -159,34 +144,20 @@ impl InterruptHandler {
 pub struct InterruptibleTransaction<T> {
     conn: T,
     int_hdlr: InterruptHandler,
-    current_sql: Arc<ArcSwap<Option<String>>>,
 }
 
 impl<T> InterruptibleTransaction<T>
 where
     T: Deref<Target = rusqlite::Connection>,
 {
-    pub fn new(conn: T, timeout: Option<Duration>, source: &'static str) -> Self {
+    pub fn new(conn: T, timeout: Option<Duration>) -> Self {
         let interrupt_hdl = Arc::new(conn.get_interrupt_handle());
-        let query_store: Arc<ArcSwap<Option<String>>> = Arc::new(ArcSwap::new(Arc::new(None)));
-        let int_hdlr = InterruptHandler::new(interrupt_hdl, query_store.clone(), timeout, source);
-        Self {
-            conn,
-            int_hdlr,
-            current_sql: query_store,
-        }
+        let int_hdlr = InterruptHandler::new(interrupt_hdl, timeout);
+        Self { conn, int_hdlr }
     }
 
-    pub fn new_with_hdlr(
-        conn: T,
-        query_store: Arc<ArcSwap<Option<String>>>,
-        int_hdlr: InterruptHandler,
-    ) -> Self {
-        Self {
-            conn,
-            int_hdlr,
-            current_sql: query_store,
-        }
+    pub fn new_with_hdlr(conn: T, int_hdlr: InterruptHandler) -> Self {
+        Self { conn, int_hdlr }
     }
 
     pub fn execute(
@@ -195,7 +166,6 @@ where
         params: &[&dyn rusqlite::ToSql],
     ) -> Result<usize, rusqlite::Error> {
         let _guard = self.int_hdlr.timeout_guard();
-        self.current_sql.store(Arc::new(Some(sql.to_string())));
         self.conn.execute(sql, params)
     }
 
@@ -204,7 +174,6 @@ where
         sql: &str,
     ) -> Result<InterruptibleStatement<Statement<'_>>, rusqlite::Error> {
         let stmt = self.conn.prepare(sql)?;
-        self.current_sql.store(Arc::new(Some(sql.to_string())));
         Ok(InterruptibleStatement::new(
             Statement(stmt),
             self.int_hdlr.clone(),
@@ -216,13 +185,11 @@ where
         sql: &str,
     ) -> Result<InterruptibleStatement<CachedStatement<'_>>, rusqlite::Error> {
         let stmt = self.conn.prepare_cached(sql)?;
-        self.current_sql.store(Arc::new(Some(sql.to_string())));
         Ok(InterruptibleStatement::new(stmt, self.int_hdlr.clone()))
     }
 
     pub fn execute_batch(&self, sql: &str) -> Result<(), rusqlite::Error> {
         let _guard = self.int_hdlr.timeout_guard();
-        self.current_sql.store(Arc::new(Some(sql.to_string())));
         self.conn.execute_batch(sql)
     }
 }
@@ -242,7 +209,6 @@ where
         let sp = self.conn.savepoint()?;
         Ok(InterruptibleTransaction::new_with_hdlr(
             sp,
-            self.current_sql.clone(),
             self.int_hdlr.clone(),
         ))
     }

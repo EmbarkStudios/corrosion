@@ -9,7 +9,6 @@ repository.workspace = true
 readme = "README.md"
 
 [dependencies]
-arc-swap = { workspace = true }
 rusqlite = { workspace = true }
 deadpool = { workspace = true }
 metrics = { workspace = true }
