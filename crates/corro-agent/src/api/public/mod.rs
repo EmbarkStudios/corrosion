@@ -84,7 +84,7 @@ where
             })?;
 
         let timeout = timeout.map(Duration::from_secs);
-        let tx = InterruptibleTransaction::new(tx, timeout, "query_endpoint");
+        let tx = InterruptibleTransaction::new(tx, timeout);
 
         let _ = tx
             .prepare_cached("SELECT crsql_set_ts(?)")
@@ -301,7 +301,7 @@ async fn build_query_rows_response(
         let timeout: Option<Duration> =
             (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs));
 
-        let conn = InterruptibleTransaction::new(conn.conn(), timeout, "query");
+        let conn = InterruptibleTransaction::new(conn.conn(), timeout);
         trace!(%client_addr, "Preparing statement {}", stmt.query());
 
         let prepped_res = block_in_place(|| conn.prepare(stmt.query()));

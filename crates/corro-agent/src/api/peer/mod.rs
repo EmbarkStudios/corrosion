@@ -389,7 +389,7 @@ fn handle_need(
     // this is a read transaction!
     let tx = conn.transaction()?;
     let timeout = Some(Duration::from_secs(60));
-    let tx = InterruptibleTransaction::new(tx, timeout, "handle_need");
+    let tx = InterruptibleTransaction::new(tx, timeout);
 
     let mut prepped = tx.prepare_cached(
         "

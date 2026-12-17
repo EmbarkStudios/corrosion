@@ -637,7 +637,6 @@ pub async fn clear_buffered_meta_loop(
                         let tx = InterruptibleTransaction::new(
                             conn.immediate_transaction()?,
                             Some(tx_timeout),
-                            "clear_buffered_meta",
                         );
 
                         let buf_count = tx
@@ -794,11 +793,7 @@ pub async fn process_fully_buffered_changes(
                     version: Some(version),
                 })?;
 
-            let tx = InterruptibleTransaction::new(
-                base_tx,
-                Some(tx_timeout),
-                "process_buffered_changes",
-            );
+            let tx = InterruptibleTransaction::new(base_tx, Some(tx_timeout));
 
             info!(%actor_id, %version, "Processing buffered changes to crsql_changes (actor: {actor_id}, version: {version}, last_seq: {last_seq})");
 
@@ -963,8 +958,7 @@ pub async fn process_multiple_changes(
                 version: None,
             })?;
 
-        let mut tx =
-            InterruptibleTransaction::new(tx, Some(tx_timeout), "process_multiple_changes");
+        let mut tx = InterruptibleTransaction::new(tx, Some(tx_timeout));
 
         let mut processed: BTreeMap<ActorId, Vec<_>> = BTreeMap::new();
         let mut changesets = vec![];
